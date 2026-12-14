@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:unipal_api/unipal_api.dart';
 
+import '../i18n.dart';
+
 /// Loads data with [load] and shows a spinner, an error with retry, or [builder]'s result.
 /// Pull to refresh reloads. Call [AsyncViewState.reload] after a write.
 class AsyncView<T> extends StatefulWidget {
@@ -18,7 +20,9 @@ class AsyncViewState<T> extends State<AsyncView<T>> {
 
   Future<void> reload() async {
     final next = widget.load();
-    setState(() => _future = next);
+    setState(() {
+      _future = next;
+    });
     await next.catchError((_) => null as T);
   }
 
@@ -35,13 +39,14 @@ class AsyncViewState<T> extends State<AsyncView<T>> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  Icon(Icons.cloud_off_outlined, size: 40, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  const SizedBox(height: 12),
                   Text(
-                    error is ApiException && error.status == 403
-                        ? 'ليست لديك صلاحية على هذا القسم.'
-                        : 'تعذّر تحميل البيانات.',
+                    error is ApiException && error.status == 403 ? context.s.noPermission : context.s.loadFailed,
+                    textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 12),
-                  OutlinedButton(onPressed: reload, child: const Text('إعادة المحاولة')),
+                  OutlinedButton(onPressed: reload, child: Text(context.s.retry)),
                 ],
               ),
             ),

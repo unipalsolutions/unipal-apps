@@ -3,12 +3,15 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
 import 'package:unipal_brand/unipal_brand.dart';
 
-import 'screens/dashboard_screen.dart';
+import 'config.dart';
+import 'i18n.dart';
 import 'screens/lead_screen.dart';
 import 'screens/leads_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/more_screen.dart';
+import 'screens/new_lead_screen.dart';
 import 'screens/shell.dart';
-import 'screens/tasks_screen.dart';
+import 'screens/today_screen.dart';
 import 'session.dart';
 
 class UnipalApp extends StatefulWidget {
@@ -33,19 +36,31 @@ class _UnipalAppState extends State<UnipalApp> {
       ShellRoute(
         builder: (_, state, child) => Shell(location: state.matchedLocation, child: child),
         routes: [
-          GoRoute(path: '/', builder: (_, _) => const DashboardScreen()),
-          GoRoute(path: '/tasks', builder: (_, _) => const TasksScreen()),
+          GoRoute(
+            path: '/',
+            pageBuilder: (_, _) => const NoTransitionPage(child: TodayScreen()),
+          ),
           GoRoute(
             path: '/leads',
-            builder: (_, _) => const LeadsScreen(),
-            routes: [
-              GoRoute(
-                path: ':id',
-                builder: (_, state) => LeadScreen(id: state.pathParameters['id']!),
+            pageBuilder: (_, state) => NoTransitionPage(
+              key: state.pageKey,
+              child: LeadsScreen(
+                mine: state.uri.queryParameters['mine'] == '1',
+                due: state.uri.queryParameters['due'] == '1',
               ),
-            ],
+            ),
+          ),
+          GoRoute(
+            path: '/more',
+            pageBuilder: (_, _) => const NoTransitionPage(child: MoreScreen()),
           ),
         ],
+      ),
+      // Full-screen pages on top of the tabs.
+      GoRoute(path: '/lead/new', builder: (_, _) => const NewLeadScreen()),
+      GoRoute(
+        path: '/lead/:id',
+        builder: (_, state) => LeadScreen(id: state.pathParameters['id']!),
       ),
     ],
   );
@@ -57,15 +72,18 @@ class _UnipalAppState extends State<UnipalApp> {
       child: ListenableBuilder(
         listenable: widget.session,
         builder: (context, _) {
-          // The selected company decides the accent, exactly like data-brand on the web.
-          final brand = UnipalBrand.values.asNameMap()[widget.session.company?.slug] ?? UnipalBrand.group;
+          // The company decides the accent, exactly like data-brand on the web (its slug is known before sign-in).
+          final brand =
+              UnipalBrand.values.asNameMap()[widget.session.company?.slug ?? companySlug] ?? UnipalBrand.group;
           return MaterialApp.router(
-            title: 'UniPal',
+            onGenerateTitle: (context) => context.s.appName,
             debugShowCheckedModeBanner: false,
-            theme: UnipalTheme.light(brand),
-            darkTheme: UnipalTheme.dark(brand),
-            locale: const Locale('ar'),
-            supportedLocales: const [Locale('ar'), Locale('en')],
+            theme: _withBrandFont(UnipalTheme.light(brand)),
+            darkTheme: _withBrandFont(UnipalTheme.dark(brand)),
+            // One look everywhere: the screens are designed on the light palette.
+            themeMode: ThemeMode.light,
+            locale: widget.session.locale,
+            supportedLocales: [for (final l in S.supported) Locale(l)],
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
             routerConfig: _router,
           );
@@ -73,4 +91,22 @@ class _UnipalAppState extends State<UnipalApp> {
       ),
     );
   }
+}
+
+/// UnipalTheme gives button labels and the app bar title text styles without a font family, so they
+/// fall back to the system font. Put the brand typeface on them like the rest of the text.
+ThemeData _withBrandFont(ThemeData theme) {
+  TextStyle? font(TextStyle? style) =>
+      style?.copyWith(fontFamily: UnipalFonts.latin, fontFamilyFallback: UnipalFonts.fallback);
+  ButtonStyle? button(ButtonStyle? style) => style?.copyWith(
+    textStyle: style.textStyle == null
+        ? null
+        : WidgetStateProperty.resolveWith((states) => font(style.textStyle!.resolve(states))),
+  );
+  return theme.copyWith(
+    appBarTheme: theme.appBarTheme.copyWith(titleTextStyle: font(theme.appBarTheme.titleTextStyle)),
+    filledButtonTheme: FilledButtonThemeData(style: button(theme.filledButtonTheme.style)),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: button(theme.outlinedButtonTheme.style)),
+    elevatedButtonTheme: ElevatedButtonThemeData(style: button(theme.elevatedButtonTheme.style)),
+  );
 }

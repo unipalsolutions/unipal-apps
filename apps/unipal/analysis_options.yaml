@@ -9,3 +9,7 @@ analyzer:
     - ios/**
     - windows/**
     - macos/**
+  errors:
+    # Flutter 3.47 moved Material to package:material_ui and deprecated package:flutter/material.dart.
+    # unipal_brand still builds its ThemeData from the old import, so the app moves together with it.
+    deprecated_member_use: ignore

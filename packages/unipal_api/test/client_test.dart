@@ -96,4 +96,77 @@ void main() {
     expect(lead.weightedValue, 7500);
     expect(lead.nextFollowUpOn, DateTime(2026, 11, 2));
   });
+
+  test('lists a page of leads with filters and sends a logged contact', () async {
+    final seen = <http.Request>[];
+    final api = UnipalApi(
+      baseUrl: 'https://api.test',
+      token: 't',
+      httpClient: MockClient((request) async {
+        seen.add(request);
+        if (request.method == 'POST') return http.Response(jsonEncode({'data': {}}), 201);
+        return http.Response(
+          jsonEncode({
+            'data': [
+              {
+                'id': 'l1',
+                'reference': 'LED-1',
+                'stage': 'contacted',
+                'source': 'website',
+                'contact_name': 'Omar',
+                'organization_name': 'Omar Trading',
+                'probability': 10,
+                'days_since_last_contact': 3,
+                'ageing_status': 'active',
+              },
+            ],
+            'meta': {'current_page': 1, 'last_page': 3, 'total': 120},
+          }),
+          200,
+        );
+      }),
+    );
+
+    final page = await api.leads('tax', ownerId: 'me', followUpDue: true, sort: 'follow_up');
+    expect(seen.last.url.queryParameters, {'owner_id': 'me', 'follow_up_due': '1', 'sort': 'follow_up'});
+    expect(page.total, 120);
+    expect(page.hasMore, isTrue);
+    expect(page.items.single.displayName, 'Omar Trading');
+    expect(page.items.single.daysSinceLastContact, 3);
+
+    await api.addActivity(
+      'tax',
+      'l1',
+      type: 'whatsapp',
+      nextStep: 'Send the offer',
+      nextFollowUpOn: DateTime(2026, 12, 20),
+    );
+    expect(seen.last.url.path, '/v1/companies/tax/leads/l1/activities');
+    expect(jsonDecode(seen.last.body), {
+      'type': 'whatsapp',
+      'next_step': 'Send the offer',
+      'next_follow_up_on': '2026-12-20',
+    });
+  });
+
+  test('latest release is null until one is published', () async {
+    var published = false;
+    final api = UnipalApi(
+      baseUrl: 'https://api.test',
+      httpClient: MockClient(
+        (_) async => published
+            ? http.Response(
+                jsonEncode({
+                  'data': {'version': '1.1.0', 'build_number': 4, 'size': 100, 'download_url': 'https://dl.test/a'},
+                }),
+                200,
+              )
+            : http.Response(jsonEncode({'message': 'No release'}), 404),
+      ),
+    );
+
+    expect(await api.latestRelease('android'), isNull);
+    published = true;
+    expect((await api.latestRelease('android'))?.buildNumber, 4);
+  });
 }
